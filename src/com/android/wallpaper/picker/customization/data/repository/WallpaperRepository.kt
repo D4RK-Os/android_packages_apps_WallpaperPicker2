@@ -46,7 +46,7 @@ class WallpaperRepository(
     ): StateFlow<String> {
         return client
             .recentWallpapers(destination = destination, limit = 1)
-            .map { previews -> previews.first().wallpaperId }
+            .map { previews -> previews.firstOrNull()?.wallpaperId ?: "" }
             .stateIn(
                 scope = scope,
                 started = SharingStarted.WhileSubscribed(),
