@@ -101,60 +101,36 @@ object CustomizationPickerBinder {
                                     it.isAvailable(view.context)
                                 }
 
-                            check(
-                                newSectionControllers[0].shouldRetainInstanceWhenSwitchingTabs()
-                            ) {
-                                "We are not recreating the first section when the users switching" +
-                                    " between the home screen and lock screen tab. The first" +
-                                    " section should always retain."
+                            // Keep the preview surface attached across compatible tabs.
+                            val newPreview = newSectionControllers.firstOrNull()?.takeIf {
+                                it.shouldRetainInstanceWhenSwitchingTabs()
                             }
-
-                            val firstTime = sectionContainer.childCount == 0
-                            if (!firstTime) {
-                                // Remove all views, except the very first one, which we assume is
-                                // for
-                                // the wallpaper preview section.
-                                sectionContainer.removeViews(1, sectionContainer.childCount - 1)
-
-                                // The old controllers for the removed views should be released,
-                                // except
-                                // for the very first one, which is for the wallpaper preview
-                                // section;
-                                // that one we keep but just tell it that we switched screens.
-                                sectionContainer.children
-                                    .mapNotNull { it.tag as? SectionController }
-                                    .forEachIndexed { index, oldController ->
-                                        if (index == 0) {
-                                            // We assume that index 0 is the wallpaper preview
-                                            // section.
-                                            // We keep it because it's an expensive section (as it
-                                            // needs
-                                            // to maintain a wallpaper connection that seems to be
-                                            // making assumptions about its SurfaceView always
-                                            // remaining
-                                            // attached to the window).
-                                            oldController.onScreenSwitched(isOnLockScreen)
-                                        } else {
-                                            // All other old controllers will be thrown out so let's
-                                            // release them.
-                                            oldController.release()
-                                        }
+                            val retainedPreview =
+                                (sectionContainer.getChildAt(0)?.tag as? SectionController)
+                                    ?.takeIf {
+                                        it.javaClass == newPreview?.javaClass &&
+                                            it.shouldRetainInstanceWhenSwitchingTabs()
                                     }
+                            val firstChangedSection = if (retainedPreview != null) 1 else 0
+                            val lastChildIndex = sectionContainer.childCount - 1
+                            for (index in lastChildIndex downTo firstChangedSection) {
+                                val oldController =
+                                    sectionContainer.getChildAt(index).tag as? SectionController
+                                sectionContainer.removeViewAt(index)
+                                oldController?.release()
                             }
+                            retainedPreview?.onScreenSwitched(isOnLockScreen)
 
-                            // Let's add the new controllers and views.
-                            newSectionControllers.forEachIndexed { index, controller ->
-                                if (firstTime || index > 0) {
-                                    val addedView =
-                                        controller.createView(
-                                            view.context,
-                                            CustomizationSectionController.ViewCreationParams(
-                                                isOnLockScreen = isOnLockScreen,
-                                            )
+                            newSectionControllers.drop(firstChangedSection).forEach { controller ->
+                                val sectionView =
+                                    controller.createView(
+                                        view.context,
+                                        CustomizationSectionController.ViewCreationParams(
+                                            isOnLockScreen = isOnLockScreen,
                                         )
-                                    addedView?.tag = controller
-                                    sectionContainer.addView(addedView)
-                                }
+                                    ) ?: return@forEach
+                                sectionView.tag = controller
+                                sectionContainer.addView(sectionView)
                             }
                         }
                     }
